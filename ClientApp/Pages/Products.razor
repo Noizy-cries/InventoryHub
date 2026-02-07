@@ -1,0 +1,142 @@
+@page "/products"
+@inject HttpClient Http
+
+<h3>InventoryHub - Product Management</h3>
+
+<button @onclick="LoadProducts" class="btn btn-primary">Load Products</button>
+<button @onclick="CheckHealth" class="btn btn-success">Check API Health</button>
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (errorMessage != null)
+{
+    <div style="color: red; padding: 10px; border: 1px solid red;">
+        <p>Error: @errorMessage</p>
+    </div>
+}
+else if (products.Count > 0)
+{
+    <table border="1" style="width: 100%; margin-top: 20px;">
+        <thead>
+            <tr style="background-color: #f2f2f2;">
+                <th>ID</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Stock</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var product in products)
+            {
+                <tr>
+                    <td>@product.Id</td>
+                    <td>@product.Name</td>
+                    <td>@product.Category.Name</td>
+                    <td>$@product.Price.ToString("F2")</td>
+                    <td style="color: @(product.Stock < 10 ? "red" : "black");">
+                        @product.Stock
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    
+    <div style="margin-top: 20px;">
+        <p><strong>Total Products:</strong> @products.Count</p>
+        <p><strong>Total Inventory Value:</strong> $@TotalValue.ToString("F2")</p>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(apiStatus))
+{
+    <div style="margin-top: 10px; padding: 10px; background-color: lightgreen;">
+        API Status: @apiStatus
+    </div>
+}
+
+@code {
+    private List<Product> products = new();
+    private bool isLoading = false;
+    private string? errorMessage;
+    private string apiStatus = "";
+
+    private double TotalValue => products.Sum(p => p.Price * p.Stock);
+
+    private async Task LoadProducts()
+    {
+        isLoading = true;
+        errorMessage = null;
+        
+        try
+        {
+            var response = await Http.GetFromJsonAsync<ApiResponse<Product[]>>("/api/products");
+            
+            if (response?.Status == "success" && response.Data != null)
+            {
+                products = response.Data.ToList();
+                apiStatus = "Products loaded successfully!";
+            }
+            else
+            {
+                errorMessage = "Failed to load products";
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Network error: {ex.Message}. Make sure ServerApp is running!";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CheckHealth()
+    {
+        try
+        {
+            var response = await Http.GetFromJsonAsync<HealthResponse>("/api/health");
+            apiStatus = response?.Status ?? "Unknown";
+        }
+        catch
+        {
+            apiStatus = "API Unreachable";
+        }
+    }
+
+    public class ApiResponse<T>
+    {
+        public string Status { get; set; } = "";
+        public string? Message { get; set; }
+        public DateTime Timestamp { get; set; }
+        public T? Data { get; set; }
+    }
+
+    public class Product
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public double Price { get; set; }
+        public int Stock { get; set; }
+        public Category Category { get; set; } = new();
+    }
+
+    public class Category
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+
+    public class HealthResponse
+    {
+        public string Status { get; set; } = "";
+        public DateTime Timestamp { get; set; }
+    }
+}
